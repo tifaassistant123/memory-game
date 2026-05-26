@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Game 🧠</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(12px);
+            border-radius: 24px;
+            padding: 2.5rem;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        h1 {
+            font-size: 2rem;
+            color: #fff;
+            margin-bottom: 0.3rem;
+        }
+        .subtitle { color: #aaa; font-size: 0.9rem; margin-bottom: 1rem; }
+        .status {
+            font-size: 1.2rem;
+            color: #eee;
+            margin-bottom: 1rem;
+            min-height: 2.5rem;
+            padding: 0.5rem;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 120px 120px;
+            gap: 12px;
+            margin: 0 auto 1.5rem;
+            width: fit-content;
+        }
+        .btn {
+            width: 120px;
+            height: 120px;
+            border: none;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.15s;
+            opacity: 0.6;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .btn.active {
+            opacity: 1 !important;
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255,255,255,0.4);
+        }
+        .btn:disabled { cursor: not-allowed; }
+        .btn-red { background: #e74c3c; border: 3px solid #c0392b; }
+        .btn-blue { background: #3498db; border: 3px solid #2980b9; }
+        .btn-green { background: #2ecc71; border: 3px solid #27ae60; }
+        .btn-yellow { background: #f1c40f; border: 3px solid #f39c12; }
+        .btn-red.active { box-shadow: 0 0 40px #e74c3c; }
+        .btn-blue.active { box-shadow: 0 0 40px #3498db; }
+        .btn-green.active { box-shadow: 0 0 40px #2ecc71; }
+        .btn-yellow.active { box-shadow: 0 0 40px #f1c40f; }
+        .info {
+            display: flex;
+            justify-content: center;
+            gap: 2.5rem;
+            color: #ccc;
+            font-size: 1rem;
+            margin-bottom: 1rem;
+        }
+        .info span { color: #fff; font-weight: bold; font-size: 1.3rem; }
+        .score-label { color: #f1c40f; }
+        .round-label { color: #3498db; }
+        .best-label { color: #2ecc71; }
+        .start-btn {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            border: none;
+            padding: 14px 44px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 1px;
+        }
+        .start-btn:hover { transform: scale(1.05); box-shadow: 0 5px 25px rgba(231,76,60,0.5); }
+        .start-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .game-over-msg { color: #e74c3c; }
+        .win-msg { color: #2ecc71; }
+        .demo-msg { color: #f1c40f; }
+        .click-msg { color: #3498db; }
+        .fade-in { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="container fade-in">
+        <h1>🧠 Memory Game</h1>
+        <p class="subtitle">Watch the pattern. Repeat it. Don't mess up!</p>
+        <div class="status" id="status">Press START to begin!</div>
+        <div class="grid" id="grid">
+            <button class="btn btn-red" data-color="red" disabled></button>
+            <button class="btn btn-blue" data-color="blue" disabled></button>
+            <button class="btn btn-green" data-color="green" disabled></button>
+            <button class="btn btn-yellow" data-color="yellow" disabled></button>
+        </div>
+        <div class="info">
+            <div>🏆 Score: <span class="score-label" id="score">0</span></div>
+            <div>🔄 Round: <span class="round-label" id="round">1</span></div>
+            <div>⭐ Best: <span class="best-label" id="bestRecord">0</span></div>
+        </div>
+        <button class="start-btn" id="startBtn" onclick="handleStart()">▶ START</button>
+    </div>
+
+    <script>
+        // Game state
+        let sequence = [];
+        let playerInput = [];
+        let round = 1;
+        let score = 0;
+        let bestRecord = parseInt(localStorage.getItem('memoryGameBest')) || 0;
+        let isDemo = false;
+        let isPlayerTurn = false;
+
+        // 'idle' = fresh game (not started), 'playing' = in a round, 'gameover' = game over
+        let gameState = 'idle';
+
+        const colors = ['red', 'blue', 'green', 'yellow'];
+        const statusEl = document.getElementById('status');
+        const scoreEl = document.getElementById('score');
+        const roundEl = document.getElementById('round');
+        const bestEl = document.getElementById('bestRecord');
+        const startBtn = document.getElementById('startBtn');
+        const grid = document.getElementById('grid');
+        const buttons = grid.querySelectorAll('.btn');
+
+        // Initial display
+        bestEl.textContent = bestRecord;
+        disableButtons();
+
+        // --- Sound ---
+        function playSound(color) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                gain.gain.value = 0.15;
+                const freqs = { red: 260, blue: 330, green: 392, yellow: 523 };
+                osc.frequency.value = freqs[color] || 440;
+                osc.type = 'sine';
+                osc.start();
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+                osc.stop(ctx.currentTime + 0.3);
+            } catch(e) {}
+        }
+
+        function getBtn(color) {
+            return [...buttons].find(b => b.dataset.color === color);
+        }
+
+        function lightUp(color, duration = 400) {
+            const btn = getBtn(color);
+            if (!btn) return Promise.resolve();
+            btn.classList.add('active');
+            playSound(color);
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    btn.classList.remove('active');
+                    resolve();
+                }, duration);
+            });
+        }
+
+        function setStatus(msg, cls = '') {
+            statusEl.textContent = msg;
+            statusEl.className = 'status' + (cls ? ' ' + cls : '');
+        }
+
+        function disableButtons() { buttons.forEach(b => b.disabled = true); }
+        function enableButtons() {
+            if (gameState !== 'playing' || !isPlayerTurn) return;
+            buttons.forEach(b => b.disabled = false);
+        }
+
+        // --- Generate initial sequence of given length ---
+        function generateSequence(length) {
+            seq = [];
+            for (let i = 0; i < length; i++) {
+                seq.push(colors[Math.floor(Math.random() * 4)]);
+            }
+            return seq;
+        }
+
+        // --- Show demo ---
+        async function showDemo() {
+            isDemo = true;
+            isPlayerTurn = false;
+            disableButtons();
+            startBtn.disabled = true;
+            setStatus(`👀 Watch carefully... Round ${round}`, 'demo-msg');
+
+            for (let i = 0; i < sequence.length; i++) {
+                await lightUp(sequence[i], 400);
+                await new Promise(r => setTimeout(r, 200));
+            }
+
+            isDemo = false;
+            isPlayerTurn = true;
+            playerInput = [];
+            setStatus(`🎯 Your turn! Click the buttons in order!`, 'click-msg');
+            enableButtons();
+        }
+
+        // --- Player click ---
+        function handlePlayerClick(color) {
+            if (!isPlayerTurn || isDemo || gameState !== 'playing') return;
+
+            const btn = getBtn(color);
+            if (btn.disabled) return;
+
+            btn.disabled = true;
+            lightUp(color, 250);
+            playerInput.push(color);
+
+            const idx = playerInput.length - 1;
+            if (playerInput[idx] !== sequence[idx]) {
+                gameOver();
+                return;
+            }
+
+            setTimeout(() => {
+                btn.disabled = false;
+                if (!isPlayerTurn || gameState !== 'playing') return;
+
+                if (playerInput.length === sequence.length) {
+                    roundComplete();
+                }
+            }, 300);
+        }
+
+        // --- Round complete ---
+        function roundComplete() {
+            isPlayerTurn = false;
+            disableButtons();
+            gameState = 'roundcomplete';
+            score++;
+            scoreEl.textContent = score;
+
+            if (score > bestRecord) {
+                bestRecord = score;
+                bestEl.textContent = bestRecord;
+                localStorage.setItem('memoryGameBest', bestRecord);
+            }
+
+            setStatus(`✅ Correct! Score: ${score}`, 'win-msg');
+            startBtn.disabled = false;
+            startBtn.textContent = `▶ Next Round`;
+        }
+
+        // --- Game Over ---
+        function gameOver() {
+            gameState = 'gameover';
+            isPlayerTurn = false;
+            isDemo = false;
+            disableButtons();
+            setStatus(`💀 Game Over! Score: ${score}`, 'game-over-msg');
+            startBtn.disabled = false;
+            startBtn.textContent = '🔄 Try Again';
+        }
+
+        // --- Handle START button ---
+        function handleStart() {
+            if (gameState === 'gameover') {
+                // Full restart
+                gameState = 'idle';
+            }
+
+            if (gameState === 'idle') {
+                // Fresh game
+                round = 1;
+                score = 0;
+                scoreEl.textContent = '0';
+                roundEl.textContent = '1';
+                sequence = generateSequence(4);
+                gameState = 'playing';
+                startBtn.disabled = true;
+                startBtn.textContent = '▶ Playing...';
+                setTimeout(() => showDemo(), 500);
+            } else if (gameState === 'roundcomplete') {
+                // Next round
+                round++;
+                roundEl.textContent = round;
+                sequence = generateSequence(3 + round); // round 1 = 4, round 2 = 5, etc.
+                gameState = 'playing';
+                startBtn.disabled = true;
+                startBtn.textContent = '▶ Playing...';
+                setTimeout(() => showDemo(), 500);
+            }
+        }
+
+        // --- Click handlers ---
+        buttons.forEach(btn => {
+            btn.addEventListener('click', () => handlePlayerClick(btn.dataset.color));
+        });
+    </script>
+</body>
+</html>
